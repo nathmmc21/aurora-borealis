@@ -1,0 +1,2294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aurora Borealis — Filmic HDR ASCII Canvas 2D</title>
+  <style>
+    :root {
+      --bg: #03060d;
+      --panel: #060911;
+      --panel-bar: #090d17;
+      --border: rgba(130, 200, 240, 0.18);
+      --text: #dce7f5;
+      --muted: #627694;
+      --mint: #5ce1b8;
+      --gold: #f5c96b;
+      --glow-a: rgba(36, 224, 165, 0.14);
+      --glow-b: rgba(132, 76, 230, 0.11);
+      --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      background:
+        radial-gradient(ellipse 68% 48% at 50% 24%, var(--glow-a), transparent 70%),
+        radial-gradient(ellipse 56% 42% at 68% 30%, var(--glow-b), transparent 72%),
+        var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      -webkit-font-smoothing: antialiased;
+      transition: background 0.5s ease;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 10px;
+      gap: 9px;
+    }
+
+    .stage {
+      width: min(94vw, 565px, 58vh);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow:
+        0 28px 84px rgba(0, 0, 0, 0.84),
+        0 0 56px var(--glow-a);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: width 0.28s ease, box-shadow 0.5s ease;
+    }
+
+    body.cinema .stage {
+      width: min(94vw, 720px, 80vh);
+    }
+
+    body.cinema .code-bar,
+    body.cinema .code-panel {
+      display: none;
+    }
+
+    /* Top terminal header */
+    .term-head {
+      padding: 9px 12px 8px;
+      background: linear-gradient(180deg, #0b101d 0%, #070b14 100%);
+      border-bottom: 1px solid rgba(130, 200, 240, 0.13);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .term-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 16px;
+    }
+
+    .prompt {
+      display: flex;
+      align-items: center;
+      font-size: 11px;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--mint);
+      box-shadow: 0 0 7px rgba(92, 225, 184, 0.8);
+      margin-right: 7px;
+      flex-shrink: 0;
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+
+    .status-dot.done {
+      background: var(--gold);
+      box-shadow: 0 0 7px rgba(245, 201, 107, 0.75);
+      animation: none;
+    }
+
+    .status-dot.paused {
+      opacity: 0.4;
+      animation: none;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.84); }
+    }
+
+    .prompt .path {
+      color: var(--mint);
+      font-weight: 600;
+    }
+
+    .prompt .sigil {
+      color: var(--muted);
+    }
+
+    .prompt .cmd {
+      color: #ebf2fd;
+    }
+
+    .timer {
+      font-size: 10px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .telemetry {
+      font-size: 9.5px;
+      color: #7c91af;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      min-height: 14px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .telemetry .val {
+      color: #bfd3ec;
+    }
+
+    .telemetry.done {
+      color: var(--gold);
+      font-size: 10px;
+      letter-spacing: 0.015em;
+    }
+
+    .cursor-blink {
+      display: inline-block;
+      width: 6px;
+      height: 11px;
+      background: var(--mint);
+      vertical-align: -1px;
+      margin-left: 2px;
+      animation: blink 0.9s steps(1) infinite;
+    }
+
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    /* Canvas area */
+    .canvas-wrap {
+      position: relative;
+      background: #040813;
+      width: 100%;
+    }
+
+    canvas#art {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 624 / 605;
+      cursor: crosshair;
+    }
+
+    /* Step divider bar + sleek progress hairline */
+    .code-bar {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 12px 5px;
+      background: var(--panel-bar);
+      border-top: 1px solid rgba(130, 200, 240, 0.14);
+      border-bottom: 1px solid rgba(130, 200, 240, 0.08);
+      gap: 8px;
+    }
+
+    .progress-hairline {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 1.5px;
+      width: 0%;
+      background: linear-gradient(90deg, #38f2b8, #58b8ff, #c96eff);
+      box-shadow: 0 0 9px rgba(88, 224, 210, 0.7);
+      pointer-events: none;
+    }
+
+    .file-tab {
+      font-size: 10px;
+      color: #dce7f5;
+      padding-bottom: 2px;
+      border-bottom: 1.5px solid #cfe2f7;
+      white-space: nowrap;
+    }
+
+    .step-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .step-label {
+      font-size: 9.5px;
+      color: #8ea3bf;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .step-label .fn {
+      color: var(--mint);
+    }
+
+    .pips {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .pip {
+      width: 7px;
+      height: 7px;
+      border-radius: 1.5px;
+      background: #1a2233;
+      border: 1px solid rgba(140, 175, 220, 0.18);
+      cursor: pointer;
+      padding: 0;
+      transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+    }
+
+    .pip:hover {
+      transform: scale(1.22);
+      border-color: rgba(140, 225, 195, 0.7);
+    }
+
+    .pip.done {
+      background: var(--gold);
+      border-color: #ffe29a;
+      box-shadow: 0 0 6px rgba(245, 201, 107, 0.5);
+    }
+
+    .pip.active {
+      background: var(--mint);
+      border-color: #a6ffdf;
+      box-shadow: 0 0 7px rgba(92, 225, 184, 0.72);
+    }
+
+    /* Live typing code panel */
+    .code-panel {
+      height: 162px;
+      padding: 8px 12px 10px;
+      background: #050810;
+      overflow: hidden;
+      font-size: 9.4px;
+      line-height: 1.38;
+      color: #c2d1e5;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+    }
+
+    .code-line {
+      display: flex;
+      align-items: baseline;
+      white-space: pre;
+      min-height: 13.5px;
+      border-radius: 2px;
+    }
+
+    .code-line.typing-line {
+      background: rgba(92, 225, 184, 0.06);
+    }
+
+    .ln {
+      width: 24px;
+      flex-shrink: 0;
+      color: #3d4e68;
+      user-select: none;
+      text-align: right;
+      padding-right: 9px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .src {
+      white-space: pre;
+      overflow: hidden;
+      text-overflow: clip;
+    }
+
+    .tok-kw { color: #c792ea; }
+    .tok-fn { color: #7ef7d4; }
+    .tok-cm { color: #586e8d; font-style: italic; }
+    .tok-num { color: #f7c873; }
+    .tok-str { color: #9be8a8; }
+
+    .code-cursor {
+      display: inline-block;
+      width: 5.5px;
+      height: 10px;
+      background: var(--gold);
+      vertical-align: -1px;
+      margin-left: 1px;
+      animation: blink 0.85s steps(1) infinite;
+    }
+
+    /* Compact controls bar below stage */
+    .controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      font-size: 10.5px;
+    }
+
+    .btn {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #9bb2cf;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(140, 185, 225, 0.16);
+      border-radius: 6px;
+      padding: 4px 9px;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+    }
+
+    .btn:hover {
+      background: rgba(92, 225, 184, 0.11);
+      border-color: rgba(92, 225, 184, 0.42);
+      color: #ecf6ff;
+    }
+
+    .btn.active {
+      background: rgba(92, 225, 184, 0.14);
+      border-color: rgba(92, 225, 184, 0.5);
+      color: #dffcf3;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .hint {
+      font-size: 9px;
+      color: #4f627d;
+      margin-left: 2px;
+      user-select: none;
+    }
+
+    @media (max-width: 580px) {
+      .stage {
+        width: 96vw;
+      }
+      .code-panel {
+        font-size: 8.4px;
+        height: 150px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage" aria-label="Aurora Borealis ASCII animation terminal">
+    <header class="term-head">
+      <div class="term-row">
+        <div class="prompt">
+          <span class="status-dot" id="statusDot"></span><span class="path">~/art</span><span class="sigil">&nbsp;$&nbsp;</span><span class="cmd" id="cmdText"></span><span class="cursor-blink" id="cmdCursor"></span>
+        </div>
+        <div class="timer" id="timerText">t 00.00s</div>
+      </div>
+      <div class="term-row">
+        <div class="telemetry" id="telemetry"></div>
+      </div>
+    </header>
+
+    <div class="canvas-wrap">
+      <canvas id="art"></canvas>
+    </div>
+
+    <div class="code-bar">
+      <div class="progress-hairline" id="progressHairline"></div>
+      <div class="file-tab">aurora_borealis.js</div>
+      <div class="step-meta">
+        <div class="step-label" id="stepLabel">step 0/7 <span class="fn">init()</span></div>
+        <div class="pips" id="pips" aria-label="Animation steps"></div>
+      </div>
+    </div>
+
+    <section class="code-panel" id="codePanel" aria-label="Live code"></section>
+  </main>
+
+  <div class="controls">
+    <button type="button" class="btn" id="playPauseBtn">Pause</button>
+    <button type="button" class="btn" id="replayBtn">Replay</button>
+    <button type="button" class="btn" id="paletteBtn">Emerald</button>
+    <button type="button" class="btn" id="audioBtn">Audio: Off</button>
+    <button type="button" class="btn" id="cinemaBtn">Cinema</button>
+    <button type="button" class="btn" id="saveBtn">PNG</button>
+    <span class="hint">Space · R · P · M · F · S · Click sky</span>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // Calligraphic ASCII grid
+      const COLS = 120;
+      const ROWS = 108;
+      const CW = 5.2;
+      const CH = 5.6;
+      const SW = 624;
+      const SH = 605;
+      const HORIZON_ROW = 72; // ny = 0.667
+
+      // Layer tags
+      const SRC_NONE = 0;
+      const SRC_SKY = 1;
+      const SRC_STAR = 2;
+      const SRC_MOON = 3;
+      const SRC_AURORA = 4;
+      const SRC_MTN = 5;
+      const SRC_MIST = 6;
+      const SRC_LAKE = 7;
+      const SRC_PINE = 8;
+      const SRC_CABIN = 9;
+
+      const CMD_STR = 'node aurora_borealis.js';
+      const CAPTION_STR = '> "aurora borealis", 68°N · northern lights';
+      const TOTAL_REVEAL = 23.0;
+
+      // Main HiDPI Canvas
+      const canvas = document.getElementById('art');
+      const ctx = canvas.getContext('2d');
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = SW * dpr;
+      canvas.height = SH * dpr;
+      ctx.scale(dpr, dpr);
+      ctx.font = 'bold 7.2px "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // 3-Tier Cascading HDR Optical Bloom Pyramid
+      const bloom1 = document.createElement('canvas');
+      bloom1.width = Math.round(SW / 4);
+      bloom1.height = Math.round(SH / 4);
+      const b1Ctx = bloom1.getContext('2d');
+      b1Ctx.imageSmoothingEnabled = true;
+
+      const bloom2 = document.createElement('canvas');
+      bloom2.width = Math.round(SW / 8);
+      bloom2.height = Math.round(SH / 8);
+      const b2Ctx = bloom2.getContext('2d');
+      b2Ctx.imageSmoothingEnabled = true;
+
+      const bloom3 = document.createElement('canvas');
+      bloom3.width = Math.round(SW / 16);
+      bloom3.height = Math.round(SH / 16);
+      const b3Ctx = bloom3.getContext('2d');
+      b3Ctx.imageSmoothingEnabled = true;
+
+      const B1_SX = bloom1.width / SW;
+      const B1_SY = bloom1.height / SH;
+
+      // DOM refs
+      const statusDotEl = document.getElementById('statusDot');
+      const cmdTextEl = document.getElementById('cmdText');
+      const cmdCursorEl = document.getElementById('cmdCursor');
+      const timerEl = document.getElementById('timerText');
+      const telemetryEl = document.getElementById('telemetry');
+      const stepLabelEl = document.getElementById('stepLabel');
+      const pipsEl = document.getElementById('pips');
+      const progressHairlineEl = document.getElementById('progressHairline');
+      const codePanelEl = document.getElementById('codePanel');
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const replayBtn = document.getElementById('replayBtn');
+      const paletteBtn = document.getElementById('paletteBtn');
+      const audioBtn = document.getElementById('audioBtn');
+      const cinemaBtn = document.getElementById('cinemaBtn');
+      const saveBtn = document.getElementById('saveBtn');
+
+      // Linear HDR Float32 Radiance Buffers
+      const CELL_COUNT = COLS * ROWS;
+      const bufCh = new Array(CELL_COUNT);
+      const hdrR = new Float32Array(CELL_COUNT);
+      const hdrG = new Float32Array(CELL_COUNT);
+      const hdrB = new Float32Array(CELL_COUNT);
+      const bufLum = new Float32Array(CELL_COUNT);
+      const bufSrc = new Uint8Array(CELL_COUNT);
+
+      // Luminance-Preserving Filmic Tone Mapping + Quantized CSS Color Cache
+      const colorStrCache = new Map();
+      function hdrColorStr(R, G, B) {
+        const L = 0.2126 * R + 0.7152 * G + 0.0722 * B;
+        if (L <= 1e-4) return 'rgb(0,0,0)';
+        const mappedL = L / (1 + L * 0.56);
+        const scale = mappedL / L;
+        const r8 = Math.min(255, Math.round(Math.pow(clamp(R * scale, 0, 1), 0.90) * 255)) & 252;
+        const g8 = Math.min(255, Math.round(Math.pow(clamp(G * scale, 0, 1), 0.90) * 255)) & 252;
+        const b8 = Math.min(255, Math.round(Math.pow(clamp(B * scale, 0, 1), 0.90) * 255)) & 252;
+        const key = (r8 << 16) | (g8 << 8) | b8;
+        let s = colorStrCache.get(key);
+        if (!s) {
+          s = `rgb(${r8},${g8},${b8})`;
+          colorStrCache.set(key, s);
+        }
+        return s;
+      }
+
+      // 4 Curated Linear HDR Aurora Palettes (0..1 stops)
+      const PALETTES = [
+        {
+          name: 'Emerald',
+          glowA: 'rgba(36, 224, 165, 0.14)',
+          glowB: 'rgba(132, 76, 230, 0.11)',
+          hairline: 'linear-gradient(90deg, #38f2b8, #58b8ff, #c96eff)',
+          stops: [
+            [0.95, 1.00, 0.98],
+            [0.25, 1.00, 0.67],
+            [0.07, 0.84, 0.78],
+            [0.45, 0.35, 1.00],
+            [0.88, 0.27, 0.76]
+          ]
+        },
+        {
+          name: 'Storm',
+          glowA: 'rgba(255, 108, 176, 0.15)',
+          glowB: 'rgba(114, 72, 255, 0.12)',
+          hairline: 'linear-gradient(90deg, #ff7eb6, #d65cff, #46d8ff)',
+          stops: [
+            [1.00, 0.97, 0.88],
+            [1.00, 0.42, 0.69],
+            [0.89, 0.19, 0.85],
+            [0.45, 0.28, 1.00],
+            [0.17, 0.85, 0.91]
+          ]
+        },
+        {
+          name: 'Glacier',
+          glowA: 'rgba(66, 216, 255, 0.15)',
+          glowB: 'rgba(136, 98, 255, 0.11)',
+          hairline: 'linear-gradient(90deg, #88f7ff, #38a8ff, #9b6dff)',
+          stops: [
+            [0.96, 1.00, 1.00],
+            [0.36, 0.97, 1.00],
+            [0.15, 0.66, 1.00],
+            [0.38, 0.40, 1.00],
+            [0.69, 0.37, 0.97]
+          ]
+        },
+        {
+          name: 'Solar Gold',
+          glowA: 'rgba(255, 204, 88, 0.14)',
+          glowB: 'rgba(236, 62, 138, 0.11)',
+          hairline: 'linear-gradient(90deg, #ffd466, #4cf2a8, #ec3e8a)',
+          stops: [
+            [1.00, 0.99, 0.89],
+            [1.00, 0.80, 0.35],
+            [0.30, 0.95, 0.66],
+            [0.69, 0.29, 0.93],
+            [0.93, 0.24, 0.54]
+          ]
+        }
+      ];
+      let paletteIdx = 0;
+
+      function samplePalette(pal, u) {
+        const stops = pal.stops;
+        const scaled = clamp(u, 0, 0.9999) * (stops.length - 1);
+        const i = scaled | 0;
+        const f = scaled - i;
+        const a = stops[i];
+        const b = stops[i + 1];
+        return [
+          a[0] + (b[0] - a[0]) * f,
+          a[1] + (b[1] - a[1]) * f,
+          a[2] + (b[2] - a[2]) * f
+        ];
+      }
+
+      // Telemetry state
+      let strokeCount = 0;
+      let starsShown = 0;
+      let curtainsShown = 0;
+      let embersShown = 0;
+
+      // Interactive pointer parallax + ripple + click meteors
+      let mouseX = 0.5;
+      let mouseY = 0.25;
+      let mouseHover = false;
+      let mousePower = 0;
+      let parX = 0;
+      const activeMeteors = [];
+      const clickSurges = [];
+
+      // Math & Noise helpers
+      const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+      const smoothstep = (x) => {
+        const c = clamp(x, 0, 1);
+        return c * c * (3 - 2 * c);
+      };
+      const ease = (t) => {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      };
+      const hash = (x, y) => {
+        const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+        return n - Math.floor(n);
+      };
+      function vnoise(x, y) {
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        const fx = x - ix;
+        const fy = y - iy;
+        const ux = fx * fx * (3 - 2 * fx);
+        const uy = fy * fy * (3 - 2 * fy);
+        const a = hash(ix, iy);
+        const b = hash(ix + 1, iy);
+        const c = hash(ix, iy + 1);
+        const d = hash(ix + 1, iy + 1);
+        return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+      }
+      function fbm(x, y) {
+        return (
+          0.52 * vnoise(x, y) +
+          0.30 * vnoise(x * 2.03 + 7.1, y * 2.03 + 3.7) +
+          0.18 * vnoise(x * 4.07 + 13.3, y * 4.07 + 9.2)
+        );
+      }
+      const dir = (a) => {
+        const glyphs = ['-', '/', '|', '\\'];
+        const idx = Math.round(((a % Math.PI) + Math.PI) % Math.PI / Math.PI * 4) % 4;
+        return glyphs[idx];
+      };
+
+      function setHDR(x, y, ch, r, g, b, lum = 0.3, src = SRC_NONE) {
+        const ix = x | 0;
+        const iy = y | 0;
+        if (ix < 0 || ix >= COLS || iy < 0 || iy >= ROWS) return;
+        const idx = iy * COLS + ix;
+        if (!bufCh[idx]) strokeCount++;
+        bufCh[idx] = ch;
+        hdrR[idx] = Math.max(0, r);
+        hdrG[idx] = Math.max(0, g);
+        hdrB[idx] = Math.max(0, b);
+        bufLum[idx] = lum;
+        bufSrc[idx] = src;
+      }
+
+      function addHDR(x, y, ch, r, g, b, lum = 0.3, src = SRC_NONE) {
+        const ix = x | 0;
+        const iy = y | 0;
+        if (ix < 0 || ix >= COLS || iy < 0 || iy >= ROWS) return;
+        const idx = iy * COLS + ix;
+        if (!bufCh[idx]) strokeCount++;
+        hdrR[idx] += Math.max(0, r);
+        hdrG[idx] += Math.max(0, g);
+        hdrB[idx] += Math.max(0, b);
+        if (ch && (lum >= bufLum[idx] * 0.72 || bufSrc[idx] === SRC_SKY || bufSrc[idx] === SRC_LAKE || bufSrc[idx] === SRC_NONE)) {
+          bufCh[idx] = ch;
+        }
+        if (lum > bufLum[idx]) bufLum[idx] = lum;
+        if (src !== SRC_NONE && (bufSrc[idx] === SRC_SKY || bufSrc[idx] === SRC_NONE || lum >= 0.45)) {
+          bufSrc[idx] = src;
+        }
+      }
+
+      // Precomputed 140 Stars (9 bright hero constellation stars + 131 field stars)
+      const HERO_COORDS = [
+        [35, 11], [44, 15], [53, 9], [64, 14], [75, 8], [86, 13], [96, 7], [105, 12], [112, 8]
+      ];
+      const STARS = [];
+      for (let i = 0; i < HERO_COORDS.length; i++) {
+        STARS.push({
+          x: HERO_COORDS[i][0],
+          y: HERO_COORDS[i][1],
+          hero: true,
+          phase: i * 1.15 + 0.3,
+          speed: 1.4 + (i % 3) * 0.42
+        });
+      }
+      for (let i = 0; i < 131; i++) {
+        let sx = Math.floor(hash(i + 17, 3.7) * (COLS - 4)) + 2;
+        let sy = Math.floor(hash(i + 73, 9.1) * 47) + 2;
+        if (sx < 29 && sy < 24) sx += 30;
+        STARS.push({
+          x: sx,
+          y: sy,
+          hero: false,
+          phase: hash(i, 19.3) * 6.283,
+          speed: 1.1 + hash(i, 29.7) * 2.2,
+          tint: hash(i, 41.2)
+        });
+      }
+
+      // 44 3D-Parallax Snowflakes
+      const SNOWFLAKES = [];
+      for (let i = 0; i < 44; i++) {
+        const near = i % 3 === 0;
+        SNOWFLAKES.push({
+          x0: hash(i + 5, 71.3) * COLS,
+          y0: hash(i + 23, 43.1) * ROWS,
+          vy: near ? (3.2 + hash(i, 11.7) * 1.8) : (1.5 + hash(i, 11.7) * 1.1),
+          vx: near ? 1.1 : 0.55,
+          phase: hash(i, 89.1) * 6.283,
+          near
+        });
+      }
+
+      // 18 Rising Campfire Embers
+      const EMBERS = [];
+      for (let i = 0; i < 18; i++) {
+        EMBERS.push({
+          phase: hash(i + 3, 19.7) * 10,
+          speed: 0.45 + hash(i, 31.3) * 0.55,
+          sway: 0.6 + hash(i, 47.1) * 0.9,
+          bright: hash(i, 61.7) > 0.4
+        });
+      }
+
+      // 4 Pleated Silk Aurora Curtains
+      const CURTAINS = [
+        {
+          minX: 0.00, maxX: 1.00, baseH: 38, uShift: 0.00,
+          edge: (nx, T) =>
+            0.47 - 0.30 * nx +
+            0.065 * Math.sin(nx * 5.2 + Math.sin(nx * 2.8 - T * 0.4) * 1.4 - T * 0.52) +
+            0.022 * Math.cos(nx * 10.6 + T * 0.78)
+        },
+        {
+          minX: 0.10, maxX: 1.00, baseH: 26, uShift: 0.24,
+          edge: (nx, T) =>
+            0.26 - 0.10 * nx +
+            0.045 * Math.sin(nx * 6.4 - T * 0.58 + 1.1) +
+            0.016 * Math.cos(nx * 12.2 + T * 0.85)
+        },
+        {
+          minX: 0.00, maxX: 0.88, baseH: 30, uShift: 0.06,
+          edge: (nx, T) =>
+            0.43 - 0.14 * nx +
+            0.048 * Math.sin(nx * 5.8 + T * 0.50 + 2.3)
+        },
+        {
+          minX: 0.08, maxX: 0.92, baseH: 22, uShift: 0.14,
+          edge: (nx, T) =>
+            0.53 - 0.11 * nx +
+            0.036 * Math.sin(nx * 7.2 - T * 0.68 + 0.7)
+        }
+      ];
+
+      // Sweeping Asymmetric Lofoten Mountain Profiles
+      function asymTri(nx, c, wL, wR, h) {
+        const d = nx < c ? (c - nx) / wL : (nx - c) / wR;
+        return d >= 1 ? 0 : h * Math.pow(1 - d, 1.32);
+      }
+
+      function ridgeDistant(x) {
+        const nx = x / COLS;
+        const s1 = asymTri(nx, 0.48, 0.085, 0.085, 0.155);
+        const s2 = asymTri(nx, 0.58, 0.095, 0.095, 0.185);
+        return 0.658 - Math.max(s1, s2) + 0.007 * Math.sin(nx * 58 + 1.2);
+      }
+
+      function ridgeFar(x) {
+        const nx = x / COLS;
+        // Asymmetric Left Massif (gentle snow left, steep cliff right)
+        const lShoulder = asymTri(nx, 0.06, 0.12, 0.11, 0.20);
+        const lHorn = asymTri(nx, 0.20, 0.20, 0.11, 0.32);
+        const lButtress = asymTri(nx, 0.33, 0.10, 0.11, 0.18);
+        // Majestic Right Massif
+        const rSpire = asymTri(nx, 0.79, 0.14, 0.13, 0.35);
+        const rButtress = asymTri(nx, 0.92, 0.10, 0.14, 0.24);
+        const crag = (fbm(nx * 18, 4.2) - 0.5) * 0.026;
+        return 0.658 - Math.max(lShoulder, lHorn, lButtress, rSpire, rButtress) + crag;
+      }
+
+      function ridgeNear(x) {
+        const nx = x / COLS;
+        const left = 0.165 * Math.exp(-Math.pow((nx - 0.05) / 0.15, 2));
+        const leftFoot = 0.060 * Math.exp(-Math.pow((nx - 0.27) / 0.085, 2));
+        const right = 0.16 * Math.exp(-Math.pow((nx - 0.94) / 0.15, 2));
+        const rightFoot = 0.06 * Math.exp(-Math.pow((nx - 0.72) / 0.08, 2));
+        return 0.674 - (left + leftFoot + right + rightFoot) + 0.006 * Math.sin(nx * 64 + 2.1);
+      }
+
+      // 38 Multi-Depth Conifers (leaving x=24..31 clear for the silhouetted reindeer bluff, x=63..96 open for dock & chalet)
+      const PINES = [
+        { x: 3,  baseY: 97, h: 39, w: 5.6, frost: 0.80 },
+        { x: 8,  baseY: 99, h: 44, w: 6.0, frost: 0.90 },
+        { x: 13, baseY: 97, h: 33, w: 5.0, frost: 0.72 },
+        { x: 17, baseY: 97, h: 27, w: 4.2, frost: 0.78 },
+        { x: 21, baseY: 88, h: 16, w: 3.1, frost: 0.62 },
+        { x: 32, baseY: 82, h: 11, w: 2.8, frost: 0.50 },
+        { x: 35, baseY: 79, h: 9,  w: 2.5, frost: 0.45 },
+        { x: 38, baseY: 76, h: 7,  w: 2.1, frost: 0.38 },
+        { x: 42, baseY: 74, h: 6,  w: 1.9, frost: 0.34 },
+        { x: 47, baseY: 72, h: 5,  w: 1.6, frost: 0.28 },
+        { x: 51, baseY: 72, h: 6,  w: 1.7, frost: 0.30 },
+        { x: 55, baseY: 72, h: 5,  w: 1.5, frost: 0.26 },
+        { x: 59, baseY: 72, h: 5,  w: 1.5, frost: 0.26 },
+        { x: 63, baseY: 73, h: 6,  w: 1.8, frost: 0.32 },
+        { x: 68, baseY: 74, h: 6,  w: 1.8, frost: 0.32 },
+        { x: 97,  baseY: 86, h: 17, w: 3.5, frost: 0.72 },
+        { x: 100, baseY: 88, h: 24, w: 4.3, frost: 0.80 },
+        { x: 104, baseY: 87, h: 20, w: 3.8, frost: 0.68 },
+        { x: 108, baseY: 90, h: 30, w: 4.8, frost: 0.86 },
+        { x: 112, baseY: 89, h: 26, w: 4.4, frost: 0.76 },
+        { x: 115, baseY: 93, h: 37, w: 5.4, frost: 0.90 },
+        { x: 118, baseY: 94, h: 29, w: 4.6, frost: 0.78 },
+        { x: 2,   baseY: 104, h: 18, w: 3.6, frost: 0.68 },
+        { x: 10,  baseY: 105, h: 15, w: 3.2, frost: 0.60 },
+        { x: 16,  baseY: 105, h: 12, w: 2.7, frost: 0.56 },
+        { x: 20,  baseY: 106, h: 9,  w: 2.3, frost: 0.50 },
+        { x: 33,  baseY: 106, h: 8,  w: 2.2, frost: 0.45 },
+        { x: 98,  baseY: 104, h: 14, w: 3.1, frost: 0.62 },
+        { x: 103, baseY: 105, h: 16, w: 3.4, frost: 0.66 },
+        { x: 110, baseY: 105, h: 18, w: 3.6, frost: 0.70 },
+        { x: 116, baseY: 106, h: 14, w: 3.1, frost: 0.60 },
+        { x: 72,  baseY: 74, h: 7,  w: 2.0, frost: 0.36 },
+        { x: 95,  baseY: 78, h: 9,  w: 2.4, frost: 0.48 },
+        { x: 6,   baseY: 88, h: 14, w: 3.0, frost: 0.58 },
+        { x: 15,  baseY: 89, h: 12, w: 2.8, frost: 0.54 },
+        { x: 106, baseY: 97, h: 15, w: 3.2, frost: 0.64 },
+        { x: 114, baseY: 100, h: 17, w: 3.4, frost: 0.68 },
+        { x: 11,  baseY: 80, h: 10, w: 2.4, frost: 0.52 }
+      ];
+
+      // Step 1: Polar Cobalt Sky + FBM Wind Currents + Milky Way Dust Arc (Linear HDR)
+      function sky(t, T) {
+        const skyRows = HORIZON_ROW + 2;
+        const maxY = Math.floor(ease(t) * skyRows);
+        const SKY_CH = ['-', '=', '~', ':', '.', '-'];
+        for (let y = 0; y < maxY; y++) {
+          const v = y / skyRows;
+          const baseR = 0.028 + v * 0.075;
+          const baseG = 0.065 + v * 0.165;
+          const baseB = 0.155 + v * 0.255;
+          for (let x = 0; x < COLS; x++) {
+            const nx = x / COLS;
+            const ny = y / ROWS;
+            const wind = fbm(nx * 5.5 - T * 0.04, ny * 8.0);
+            const boost = (wind - 0.45) * 0.075;
+            const ch = SKY_CH[Math.floor((hash(x, y) + wind * 0.4) * SKY_CH.length) % SKY_CH.length];
+            setHDR(x, y, ch, baseR + boost * 0.45, baseG + boost * 0.8, baseB + boost * 1.2, 0.14 + v * 0.14, SRC_SKY);
+
+            const dx = -0.74, dy = 0.52;
+            const len = Math.hypot(dx, dy);
+            const dMW = Math.abs((nx - 0.88) * dy - (ny - 0.04) * dx) / len;
+            if (dMW < 0.20) {
+              const dust = Math.pow(1 - dMW / 0.20, 1.7) * clamp((fbm(nx * 14, ny * 14) - 0.36) * 2.1, 0, 1);
+              if (dust > 0.08) {
+                const mwCh = dust > 0.52 ? ':' : dust > 0.26 ? '.' : ',';
+                addHDR(x, y, mwCh, dust * 0.10, dust * 0.14, dust * 0.27, 0.24 + dust * 0.18, SRC_SKY);
+              }
+            }
+          }
+        }
+      }
+
+      // Draw a meteor streak helper
+      function drawMeteor(headX, headY, len = 9, fadeAll = 1) {
+        for (let k = 0; k < len; k++) {
+          const mx = Math.round(headX - k * 1.8);
+          const my = Math.round(headY - k * 0.78);
+          if (mx < 0 || mx >= COLS || my < 0 || my >= HORIZON_ROW - 4) continue;
+          const fade = (1 - k / len) * fadeAll;
+          const mCh = k === 0 ? '*' : k < 4 ? '\\' : k < 7 ? '-' : '.';
+          setHDR(mx, my, mCh, 1.45 * fade, (1.35 - k * 0.04) * fade, 1.50 * fade, 1.04 * fade, SRC_STAR);
+        }
+      }
+
+      // Step 2: 140 Stars + Sculpted Crescent Moon + Meteors
+      function stars(t, T) {
+        const count = Math.floor(ease(t) * STARS.length);
+        starsShown = count;
+        const pxShift = Math.round(-0.8 * parX);
+
+        for (let i = 0; i < count; i++) {
+          const s = STARS[i];
+          const sx = s.x + pxShift;
+          const tw = 0.5 + 0.5 * Math.sin(T * s.speed + s.phase);
+          if (s.hero) {
+            setHDR(sx, s.y, '*', 1.35, 1.32, 1.18, 1.05, SRC_STAR);
+            const hr = tw > 0.4 ? 1.0 : 0.78;
+            const hg = tw > 0.4 ? 0.90 : 0.88;
+            const hb = tw > 0.4 ? 0.62 : 1.0;
+            const hCh = tw > 0.55 ? '+' : ':';
+            addHDR(sx - 1, s.y, hCh, hr * 0.55, hg * 0.55, hb * 0.55, 0.80, SRC_STAR);
+            addHDR(sx + 1, s.y, hCh, hr * 0.55, hg * 0.55, hb * 0.55, 0.80, SRC_STAR);
+            addHDR(sx, s.y - 1, ':', hr * 0.52, hg * 0.52, hb * 0.52, 0.76, SRC_STAR);
+            addHDR(sx, s.y + 1, ':', hr * 0.52, hg * 0.52, hb * 0.52, 0.76, SRC_STAR);
+            addHDR(sx - 2, s.y, '.', 0.44, 0.64, 0.88, 0.48, SRC_STAR);
+            addHDR(sx + 2, s.y, '.', 0.44, 0.64, 0.88, 0.48, SRC_STAR);
+            if (tw > 0.48) {
+              addHDR(sx - 1, s.y - 1, '.', 0.52, 0.72, 0.94, 0.56, SRC_STAR);
+              addHDR(sx + 1, s.y + 1, '.', 0.52, 0.72, 0.94, 0.56, SRC_STAR);
+              addHDR(sx + 1, s.y - 1, '.', 0.52, 0.72, 0.94, 0.56, SRC_STAR);
+              addHDR(sx - 1, s.y + 1, '.', 0.52, 0.72, 0.94, 0.56, SRC_STAR);
+            }
+          } else {
+            const ch = tw > 0.84 ? '+' : tw > 0.46 ? '*' : tw > 0.22 ? '.' : '\'';
+            const warm = s.tint > 0.72;
+            const r = warm ? 1.0 : 0.75;
+            const g = warm ? 0.91 : 0.85;
+            const b = warm ? 0.72 : 1.0;
+            const k = 0.42 + tw * 0.58;
+            setHDR(sx, s.y, ch, r * k, g * k, b * k, 0.34 + tw * 0.40, SRC_STAR);
+          }
+        }
+
+        // Sculpted Crescent Moon (upper-left: mx=18, my=14)
+        const moonProg = ease(clamp((t - 0.30) / 0.65, 0, 1));
+        if (moonProg > 0.05) {
+          const mx = 18 + pxShift;
+          const my = 14;
+          const rOuter = 6.2 * moonProg;
+          const rCut = 5.5 * moonProg;
+          for (let dy = -11; dy <= 11; dy++) {
+            for (let dx = -11; dx <= 11; dx++) {
+              const x = mx + dx;
+              const y = my + dy;
+              if (x < 0 || x >= COLS || y < 0 || y >= ROWS) continue;
+              const d1 = Math.hypot(dx, dy);
+              const d2 = Math.hypot(dx - 2.8, dy + 0.9);
+              if (d1 <= rOuter && d2 > rCut) {
+                const mare = fbm(dx * 0.45 + 5, dy * 0.45 + 9);
+                const rim = d1 > rOuter - 1.2 || d2 < rCut + 0.9;
+                const ch = dy < -3 ? '(' : dy > 3 ? (dx < 0 ? '\\' : ')') : (rim ? '(' : mare > 0.56 ? '*' : '#');
+                const shade = rim ? 0.92 : (0.90 + mare * 0.22);
+                setHDR(x, y, ch, 1.25 * shade, 1.20 * shade, 1.05 * shade + (1 - shade) * 0.25, 1.04, SRC_MOON);
+              } else if (d1 <= rOuter && d2 <= rCut) {
+                setHDR(x, y, '.', 0.05, 0.10, 0.20, 0.14, SRC_SKY);
+              } else if (d1 <= rOuter + 5.0) {
+                const hDist = clamp((d1 - rOuter) / 5.0, 0, 1);
+                const glow = Math.pow(1 - hDist, 2.1);
+                const ch = hDist < 0.35 ? ':' : '.';
+                if (bufSrc[y * COLS + x] !== SRC_MOON) {
+                  addHDR(x, y, ch, 0.16 * glow, 0.36 * glow, 0.68 * glow, 0.22 + glow * 0.40, SRC_SKY);
+                }
+              }
+            }
+          }
+        }
+
+        // Periodic meteor streak
+        if (t >= 0.98) {
+          const cycle = (T - 6.8) % 8.0;
+          if (cycle >= 0 && cycle < 0.72) {
+            const p = cycle / 0.72;
+            drawMeteor(32 + p * 34, 5 + p * 14, 8, Math.sin(p * Math.PI));
+          }
+        }
+      }
+
+      // Step 3: Razor-Silky Pleated Aurora Curtains (Linear HDR — zero chalky white blobs)
+      function aurora(t, T) {
+        const pal = PALETTES[paletteIdx];
+        let activeCurtains = 0;
+
+        for (let cIdx = 0; cIdx < CURTAINS.length; cIdx++) {
+          const c = CURTAINS[cIdx];
+          const localStart = cIdx * 0.21;
+          const prog = ease(clamp((t - localStart) / 0.37, 0, 1));
+          if (prog <= 0.01) continue;
+          activeCurtains = cIdx + 1;
+
+          const startX = Math.floor(c.minX * COLS);
+          const endX = Math.ceil((c.minX + (c.maxX - c.minX) * prog) * COLS);
+          const span = Math.max(0.01, c.maxX - c.minX);
+
+          for (let x = startX; x < endX; x++) {
+            const nx = x / (COLS - 1);
+            const uSpan = (nx - c.minX) / span;
+            const endFade = smoothstep(uSpan / 0.13) * smoothstep((1 - uSpan) / 0.13);
+            if (endFade <= 0.02) continue;
+
+            let edgeNy = c.edge(nx, T);
+            let hoverBoost = 0;
+
+            if (mousePower > 0.01) {
+              const mdx = nx - mouseX;
+              const mdy = edgeNy - mouseY;
+              const inf = mousePower * Math.exp(-(mdx * mdx) / 0.024 - (mdy * mdy) / 0.085);
+              edgeNy -= 0.048 * inf * Math.sin(mdx * 26 - T * 4.2);
+              hoverBoost += 0.45 * inf;
+            }
+
+            for (let si = 0; si < clickSurges.length; si++) {
+              const sg = clickSurges[si];
+              const ring = Math.abs(Math.hypot(nx - sg.nx, edgeNy - sg.ny) - sg.age * 0.38);
+              const w = Math.exp(-(ring * ring) / 0.012) * Math.max(0, 1 - sg.age / 1.6);
+              hoverBoost += w * 0.80;
+              edgeNy -= w * 0.026;
+            }
+
+            const edgeY = Math.round(edgeNy * ROWS);
+            const H = Math.max(8, Math.round(c.baseH * (0.72 + 0.28 * Math.sin(nx * 4.2 - T * 0.7 + cIdx)) * (0.35 + 0.65 * endFade)));
+
+            // Soft sky-dome scatter below the bright lower magnetic hem
+            if (endFade > 0.25) {
+              const [sr, sg, sb] = samplePalette(pal, 0.24 + c.uShift * 0.5);
+              for (let b = 1; b <= 4; b++) {
+                const by = edgeY + b;
+                if (by >= 0 && by < HORIZON_ROW) {
+                  const bIdx = by * COLS + x;
+                  if (bufSrc[bIdx] !== SRC_MOON && !(bufSrc[bIdx] === SRC_STAR && bufLum[bIdx] > 0.94)) {
+                    const bf = (0.20 - b * 0.04) * endFade;
+                    addHDR(x, by, b <= 2 ? ':' : '.', sr * bf, sg * bf, sb * bf, 0.22 + bf * 0.35, SRC_AURORA);
+                  }
+                }
+              }
+            }
+
+            for (let dy = 0; dy <= H; dy++) {
+              const y = edgeY - dy;
+              if (y < 0 || y >= HORIZON_ROW) continue;
+
+              const idx = y * COLS + x;
+              if (bufSrc[idx] === SRC_MOON || (bufSrc[idx] === SRC_STAR && bufLum[idx] > 0.94)) continue;
+
+              const u = dy / H;
+              const onset = Math.sin(clamp(u / 0.11, 0, 1) * Math.PI * 0.5);
+              const decay = Math.exp(-u * 1.55) * (1 - u * 0.85);
+              const ray = 0.22 + 0.78 * Math.pow(0.5 + 0.5 * Math.sin(x * 0.48 + Math.sin(x * 0.11 - T * 0.65 + cIdx) * 3.2 - T * 2.4 + u * 1.1), 2.15);
+              const turb = 0.66 + 0.34 * fbm(x * 0.09 - T * 0.18, y * 0.03 + cIdx * 4.1);
+              const intensity = clamp(onset * decay * ray * turb * endFade * (1.85 + hoverBoost), 0, 1.45);
+              if (intensity < 0.04) continue;
+
+              const palU = clamp(u * 0.95 + c.uShift, 0, 1);
+              const [pr, pg, pb] = samplePalette(pal, palU);
+              const n = hash(x + cIdx * 23, y);
+              const rayWave = Math.sin(x * 0.50 + T * 2.3 + u * 2.5);
+
+              let ch = '|';
+              if (u < 0.14 && intensity > 0.45) {
+                ch = rayWave > 0.3 ? '!' : rayWave > -0.25 ? '|' : '/';
+              } else if (u < 0.58) {
+                ch = rayWave > 0.45 ? '/' : rayWave < -0.45 ? '\\' : (n > 0.4 ? '|' : ':');
+              } else if (u < 0.85) {
+                ch = n > 0.4 ? ':' : ';';
+              } else {
+                ch = n > 0.5 ? '\'' : '.';
+              }
+
+              const gain = 0.64 * intensity;
+              const lum = clamp(0.24 + intensity * 0.82, 0.24, 1.24);
+              addHDR(x, y, ch, pr * gain, pg * gain, pb * gain, lum, SRC_AURORA);
+            }
+          }
+        }
+        curtainsShown = activeCurtains;
+      }
+
+      // Step 4: Sweeping Asymmetric Lofoten Massifs + Distant Glacial Spires + Hamlet Lights
+      function mountains(t, T) {
+        const grow = ease(t);
+        const pal = PALETTES[paletteIdx];
+        const [ar, ag, ab] = samplePalette(pal, 0.25);
+        const spireShift = Math.round(-0.35 * parX);
+
+        for (let x = 0; x < COLS; x++) {
+          // Layer A: Two Staggered Misty Distant Glacial Spires inside the central vista
+          const dyTop = ridgeDistant(x);
+          const dTop = Math.round((HORIZON_ROW / ROWS - (HORIZON_ROW / ROWS - dyTop) * grow) * ROWS);
+          if (dTop < HORIZON_ROW - 1 && x >= 42 && x <= 76) {
+            const dSlope = ridgeDistant(x + 1) - ridgeDistant(x - 1);
+            for (let y = Math.max(0, dTop); y < HORIZON_ROW; y++) {
+              const d = y - dTop;
+              const snow = d < 4 && dSlope < 0;
+              const r = snow ? 0.54 : 0.18 + Math.max(0, 7 - d) * 0.012;
+              const g = snow ? 0.74 : 0.32 + Math.max(0, 7 - d) * 0.016;
+              const b = snow ? 0.90 : 0.50 + Math.max(0, 7 - d) * 0.020;
+              const ch = d === 0 ? (dSlope < 0 ? '/' : '\\') : ':';
+              setHDR(x + spireShift, y, ch, r, g, b, snow ? 0.36 : 0.18, SRC_MTN);
+            }
+          }
+
+          // Layer B: Asymmetric Hero Lofoten Massifs with 2.5D Granite Facets
+          const fy = ridgeFar(x);
+          const fTop = Math.round((HORIZON_ROW / ROWS - (HORIZON_ROW / ROWS - fy) * grow) * ROWS);
+          const fSlope = (ridgeFar(x + 1) - ridgeFar(x - 1)) * ROWS;
+          const fAngle = Math.atan2(fSlope, 2);
+
+          for (let y = Math.max(0, fTop); y < HORIZON_ROW; y++) {
+            const d = y - fTop;
+            const n = hash(x, y);
+            const rid = 1 - Math.abs(fbm(x * 0.14 + y * 0.07, y * 0.11 - x * 0.03) * 2 - 1);
+            const microSlope = fbm((x + 1) * 0.13, y * 0.11) - fbm((x - 1) * 0.13, y * 0.11);
+            const lit = clamp(0.5 - fSlope * 0.34 + microSlope * 2.6, 0, 1);
+            const snowDepth = 9 + Math.round(hash(x, 3.1) * 6);
+            const isSnow = (lit > 0.48 && fy < 0.60 && d < snowDepth) || (rid > 0.77 && d < 14 && lit > 0.28);
+
+            if (isSnow) {
+              const sf = clamp(0.4 + 0.6 * lit - d / 26, 0.28, 1);
+              const r = (0.40 + 0.50 * sf) * 0.80 + ar * 0.22;
+              const g = (0.54 + 0.40 * sf) * 0.80 + ag * 0.22;
+              const b = (0.68 + 0.28 * sf) * 0.80 + ab * 0.22;
+              const ch = d === 0 ? (Math.abs(fSlope) < 0.35 ? '^' : '/') : (n > 0.45 ? '/' : '~');
+              setHDR(x, y, ch, r, g, b, 0.26 + sf * 0.20, SRC_MTN);
+            } else {
+              const facet = clamp(rid * 0.55 + lit * 0.45, 0, 1);
+              const depth = clamp(d / 24, 0, 1);
+              const r = (0.08 + facet * 0.14) * (1 - depth * 0.42);
+              const g = (0.16 + facet * 0.21) * (1 - depth * 0.42);
+              const b = (0.31 + facet * 0.25) * (1 - depth * 0.38);
+              const ch = d === 0 ? dir(fAngle) : (facet > 0.55 ? '/' : n > 0.5 ? '\\' : ':');
+              setHDR(x, y, ch, r, g, b, 0.14 + facet * 0.08, SRC_MTN);
+            }
+          }
+
+          // Layer C: Near Foothills
+          const nyTop = ridgeNear(x);
+          const nTop = Math.round((HORIZON_ROW / ROWS - (HORIZON_ROW / ROWS - nyTop) * grow) * ROWS);
+          if (nTop < HORIZON_ROW) {
+            const nSlope = Math.atan2((ridgeNear(x + 1) - ridgeNear(x - 1)) * ROWS, 2);
+            for (let y = Math.max(0, nTop); y < HORIZON_ROW; y++) {
+              const d = y - nTop;
+              const n = hash(x + 37, y);
+              const ch = d === 0 ? dir(nSlope) : (n > 0.62 ? '/' : n > 0.3 ? '\\' : '.');
+              const k = clamp(1 - d / 16, 0.38, 1);
+              setHDR(x, y, ch, 0.065 * k, 0.12 * k, 0.22 * k, 0.08, SRC_MTN);
+            }
+          }
+        }
+
+        // Drifting Valley Mist
+        if (t > 0.45) {
+          const mistVis = clamp((t - 0.45) / 0.55, 0, 1);
+          for (let y = HORIZON_ROW - 6; y < HORIZON_ROW; y++) {
+            const vFade = (1 - Math.abs(y - (HORIZON_ROW - 3.0)) / 3.5) * mistVis;
+            for (let x = 26; x < 96; x++) {
+              const w = fbm(x * 0.08 - T * 0.16, y * 0.35 + 4.1);
+              if (w > 0.49) {
+                const m = (w - 0.49) * 2.0 * vFade;
+                addHDR(x, y, m > 0.45 ? '~' : '.', 0.16 * m, 0.30 * m, 0.45 * m, 0.22 + m * 0.18, SRC_MIST);
+              }
+            }
+          }
+        }
+
+        // Tiny Distant Fjord Hamlet Lights
+        if (t > 0.72) {
+          const hVis = clamp((t - 0.72) / 0.28, 0, 1);
+          const hamlet = [[35, 70], [39, 71], [43, 70]];
+          for (let i = 0; i < hamlet.length; i++) {
+            const [hx, hy] = hamlet[i];
+            const tw = (0.78 + 0.22 * Math.sin(T * 3.1 + i * 2.1)) * hVis;
+            setHDR(hx, hy, '*', 1.15 * tw, 0.82 * tw, 0.38 * tw, 0.92 * hVis, SRC_MTN);
+          }
+        }
+      }
+
+      // Step 5: Vivid HDR Fjord Mirror + Floating Glacial Ice Floes
+      function lake(t, T) {
+        const maxY = HORIZON_ROW + Math.floor(ease(t) * (ROWS - HORIZON_ROW));
+        for (let y = HORIZON_ROW; y < maxY; y++) {
+          const dy = y - HORIZON_ROW;
+          if (dy === 0) {
+            for (let x = 0; x < COLS; x++) {
+              const bright = hash(x + 5, y) > 0.45;
+              setHDR(x, y, hash(x, y) > 0.45 ? '_' : '~', bright ? 0.50 : 0.32, bright ? 0.74 : 0.52, bright ? 0.88 : 0.68, 0.34, SRC_LAKE);
+            }
+            continue;
+          }
+
+          const srcY = Math.max(0, Math.round(HORIZON_ROW - dy * 1.92));
+          const skyY = Math.max(0, Math.round(HORIZON_ROW - 16 - dy * 1.45));
+          const persp = dy / (ROWS - HORIZON_ROW);
+          const waveFreq = 1.38 - 0.76 * persp;
+          const waveAmp = 0.85 + dy * 0.045;
+          const fresnel = 0.72 + 0.25 * persp;
+
+          for (let x = 0; x < COLS; x++) {
+            const ripple = Math.sin(y * waveFreq + T * 2.5 + x * 0.11);
+            const sx = clamp(Math.round(x + ripple * waveAmp), 0, COLS - 1) | 0;
+            const sIdx = srcY * COLS + sx;
+            const srcTag = bufSrc[sIdx];
+            const sr = hdrR[sIdx];
+            const sg = hdrG[sIdx];
+            const sb = hdrB[sIdx];
+            const sLum = bufLum[sIdx];
+            const band = (y + Math.round(ripple)) % 3 === 0 ? 0.76 : 1.0;
+
+            let ch = ripple > 0.35 ? '~' : ripple < -0.35 ? '-' : '.';
+            let r = 0.03;
+            let g = 0.075;
+            let b = 0.16;
+            let lum = 0.20;
+
+            if (srcTag === SRC_AURORA) {
+              const k = 0.96 * band * fresnel;
+              r = sr * k;
+              g = sg * k;
+              b = sb * k;
+              ch = Math.abs(ripple) > 0.38 ? '~' : hash(x, y) > 0.44 ? '=' : '-';
+              lum = clamp(sLum * 0.74 * band, 0.28, 0.84);
+            } else if (srcTag === SRC_MOON || srcTag === SRC_STAR) {
+              const k = 0.88 * fresnel;
+              r = sr * k;
+              g = sg * k;
+              b = sb * k;
+              ch = Math.abs(ripple) > 0.42 ? '~' : '=';
+              lum = 0.64;
+            } else if (srcTag === SRC_MTN || srcTag === SRC_MIST) {
+              const k = 0.62 * band;
+              r = Math.max(0.03, sr * k);
+              g = Math.max(0.065, sg * k);
+              b = Math.max(0.14, sb * k);
+              ch = hash(x, y) > 0.5 ? '-' : '_';
+              lum = 0.15;
+            } else {
+              const k = 0.84 * band;
+              r = sr * k;
+              g = sg * k;
+              b = sb * k;
+              lum = 0.18;
+            }
+
+            const skyIdx = skyY * COLS + sx;
+            if (bufSrc[skyIdx] === SRC_AURORA && srcTag !== SRC_AURORA) {
+              r += hdrR[skyIdx] * 0.32 * band;
+              g += hdrG[skyIdx] * 0.32 * band;
+              b += hdrB[skyIdx] * 0.32 * band;
+              lum = Math.max(lum, bufLum[skyIdx] * 0.36);
+              if (bufLum[skyIdx] > 0.55) ch = '~';
+            }
+
+            setHDR(x, y, ch, r, g, b, lum, SRC_LAKE);
+          }
+        }
+
+        // Far hamlet micro-reflections + lunar water shimmer
+        if (maxY > 76) {
+          for (const hx of [35, 39, 43]) {
+            for (let ry = 73; ry <= 75; ry++) {
+              const rx = hx + Math.round(Math.sin(ry * 1.4 + T * 2.6) * 0.5);
+              addHDR(rx, ry, '~', 0.54, 0.38, 0.16, 0.52, SRC_LAKE);
+            }
+          }
+          for (let y = 74; y < Math.min(maxY, 92); y++) {
+            const rx = 19 + Math.round(Math.sin(y * 1.2 + T * 2.3) * 1.6);
+            if (hash(rx, y) > 0.45) addHDR(rx, y, '~', 0.26, 0.44, 0.66, 0.44, SRC_LAKE);
+          }
+        }
+
+        // 2 Floating Glacial Ice Floes drifting imperceptibly on the central fjord
+        if (t > 0.55) {
+          const floes = [
+            { x: 40, y: 78, w: 5, phase: 0.4 },
+            { x: 29, y: 83, w: 4, phase: 2.1 }
+          ];
+          for (const fl of floes) {
+            if (fl.y + 1 >= maxY) continue;
+            const fx = Math.round(fl.x + Math.sin(T * 0.32 + fl.phase) * 0.8);
+            for (let dx = 0; dx < fl.w; dx++) {
+              const ch = dx === 0 ? '/' : dx === fl.w - 1 ? '\\' : '=';
+              setHDR(fx + dx, fl.y, ch, 0.68, 0.88, 0.98, 0.48, SRC_LAKE);
+              addHDR(fx + dx, fl.y + 1, '~', 0.14, 0.28, 0.40, 0.28, SRC_LAKE);
+            }
+          }
+        }
+      }
+
+      // Step 6: 38 Multi-Depth Snow-Dusted & Aurora-Kissed Northern Conifers
+      function pines(t, T) {
+        const count = Math.floor(ease(t) * PINES.length);
+        const pal = PALETTES[paletteIdx];
+        const [ar, ag, ab] = samplePalette(pal, 0.22);
+        const fgShift = Math.round(1.1 * parX);
+
+        for (let i = 0; i < count; i++) {
+          const p = PINES[i];
+          const treeGrow = clamp((t * PINES.length - i) / 1.4, 0.25, 1);
+          const curH = Math.max(2, Math.round(p.h * ease(treeGrow)));
+          const topY = p.baseY - curH;
+          const pOff = p.h >= 14 ? fgShift : 0;
+
+          for (let dy = 0; dy <= curH; dy++) {
+            const y = topY + dy;
+            if (y < 0 || y >= ROWS) continue;
+            const u = dy / Math.max(1, curH);
+            const sway = Math.round(Math.sin(T * 1.15 + p.x * 0.22) * (1 - u) * 0.6);
+            const tier = 0.68 + 0.32 * Math.sin(dy * 2.15);
+            const halfW = Math.max(0, Math.round(u * p.w * tier));
+
+            for (let dx = -halfW; dx <= halfW; dx++) {
+              const x = p.x + dx + sway + pOff;
+              if (x < 0 || x >= COLS) continue;
+              const edge = Math.abs(dx) === halfW;
+              const n = hash(x + i * 7, y);
+
+              let ch = '|';
+              if (dy <= 1) ch = '^';
+              else if (dx < 0) ch = edge ? '/' : (n > 0.5 ? '/' : '*');
+              else if (dx > 0) ch = edge ? '\\' : (n > 0.5 ? '\\' : ';');
+              else ch = n > 0.4 ? '|' : '^';
+
+              const depth = 1 - Math.abs(dx) / (halfW + 1);
+              let r = 0.02 + depth * 0.045 + n * 0.03;
+              let g = 0.08 + depth * 0.145 + n * 0.06;
+              let b = 0.07 + depth * 0.105 + n * 0.05;
+              let lum = 0.16;
+
+              if ((edge || dy <= 1) && n < p.frost * 0.54) {
+                r = 0.48 + ar * 0.30;
+                g = 0.72 + ag * 0.30;
+                b = 0.78 + ab * 0.25;
+                lum = 0.28;
+              }
+
+              if (dx < 0 && x >= 95 && x <= 105 && y >= 72 && y <= 88 && n > 0.38) {
+                r = 0.85;
+                g = 0.48;
+                b = 0.14;
+                lum = 0.46;
+              }
+
+              setHDR(x, y, ch, r, g, b, lum, SRC_PINE);
+            }
+          }
+
+          if (p.h >= 12) {
+            setHDR(p.x + pOff, p.baseY + 1, '|', 0.16, 0.10, 0.06, 0.10, SRC_PINE);
+          }
+        }
+      }
+
+      // Step 7: Reindeer Stag, Chalet, Lit Path, Dock, Pier Lantern, Rowboat, Campfire & Embers, Snowfall
+      function cabin(t, T) {
+        const bankProg = ease(clamp(t / 0.35, 0, 1));
+        const glowProg = ease(clamp((t - 0.48) / 0.44, 0, 1));
+        const pal = PALETTES[paletteIdx];
+        const [ar, ag, ab] = samplePalette(pal, 0.25);
+        const fgShift = Math.round(1.6 * parX);
+
+        // Snowy foreground banks (left headland at x=0..31 includes flat bluff at x=23..30, y=95 for stag)
+        if (bankProg > 0) {
+          for (let x = 0; x < COLS; x++) {
+            const nx = x / COLS;
+            let bankTop = ROWS + 1;
+            if (nx < 0.26) {
+              bankTop = nx < 0.19 ? Math.round(90 + (nx / 0.19) * 5) : Math.round(95 + ((nx - 0.19) / 0.07) * 10);
+            } else if (nx >= 0.62) {
+              const u = (nx - 0.62) / 0.38;
+              bankTop = Math.round(90 - Math.sin(u * Math.PI * 0.78) * 5);
+            }
+            const startY = Math.max(bankTop, Math.round(ROWS - (ROWS - bankTop) * bankProg));
+            for (let y = startY; y < ROWS; y++) {
+              const d = y - bankTop;
+              const n = hash(x + 9, y);
+              const ch = d === 0 ? (n > 0.5 ? '~' : '_') : (n > 0.6 ? '-' : n > 0.3 ? '.' : '~');
+              const k = clamp(1 - d / 16, 0.32, 1);
+              const r = (0.35 + 0.45 * k) * 0.88 + ar * 0.10 + n * 0.05;
+              const g = (0.50 + 0.40 * k) * 0.88 + ag * 0.10 + n * 0.05;
+              const b = (0.65 + 0.30 * k) * 0.88 + ab * 0.10 + n * 0.05;
+              setHDR(x, y, ch, r, g, b, 0.32, SRC_CABIN);
+
+              if (glowProg > 0 && x >= 70) {
+                const distWin = Math.min(Math.hypot(x - 81, (y - 83) * 1.1), Math.hypot(x - 90, (y - 83) * 1.1));
+                if (distWin < 13.5) {
+                  const falloff = Math.pow(1 - distWin / 13.5, 1.75) * glowProg;
+                  addHDR(x, y, ch, 0.94 * falloff, 0.54 * falloff, 0.12 * falloff, 0.34 + falloff * 0.50, SRC_CABIN);
+                }
+                // Dancing warm campfire glow on surrounding snowbank
+                const distFire = Math.hypot(x - 76, (y - 88) * 1.2);
+                if (distFire < 7.5) {
+                  const fFlick = 0.85 + 0.15 * Math.sin(T * 7.5);
+                  const ff = Math.pow(1 - distFire / 7.5, 1.65) * glowProg * fFlick;
+                  addHDR(x, y, ch, 1.05 * ff, 0.50 * ff, 0.09 * ff, 0.36 + ff * 0.52, SRC_CABIN);
+                }
+              }
+            }
+          }
+
+          // Warmly lit winding snow footpath from doorway (89, 86) to dock (74, 86)
+          if (glowProg > 0.15) {
+            for (let px = 75; px <= 89; px++) {
+              const py = Math.round(86 + Math.sin((px - 75) * 0.25) * 0.9);
+              addHDR(px, py, (px % 2 === 0 ? '~' : '.'), 0.55 * glowProg, 0.36 * glowProg, 0.10 * glowProg, 0.42, SRC_CABIN);
+            }
+          }
+        }
+
+        // Noble Silhouetted Reindeer Stag on the left snowy bluff (x=24..29, y=91..95)
+        if (bankProg > 0.65) {
+          const sx = 25;
+          const sy = 95;
+          // Legs & body silhouette
+          setHDR(sx, sy, '|', 0.05, 0.07, 0.12, 0.12, SRC_CABIN);
+          setHDR(sx + 2, sy, '|', 0.05, 0.07, 0.12, 0.12, SRC_CABIN);
+          setHDR(sx, sy - 1, '#', 0.06, 0.08, 0.14, 0.14, SRC_CABIN);
+          setHDR(sx + 1, sy - 1, '=', 0.06, 0.08, 0.14, 0.14, SRC_CABIN);
+          setHDR(sx + 2, sy - 1, '#', 0.06, 0.08, 0.14, 0.14, SRC_CABIN);
+          // Raised neck & stag head facing fjord
+          setHDR(sx + 3, sy - 2, '/', 0.10, 0.15, 0.24, 0.18, SRC_CABIN);
+          setHDR(sx + 4, sy - 3, '>', 0.18, 0.26, 0.38, 0.22, SRC_CABIN);
+          // Moonlit branching antlers
+          setHDR(sx + 3, sy - 3, '\\', 0.28 + ar * 0.18, 0.40 + ag * 0.18, 0.52 + ab * 0.18, 0.26, SRC_CABIN);
+          setHDR(sx + 3, sy - 4, 'Y', 0.36 + ar * 0.22, 0.50 + ag * 0.22, 0.62 + ab * 0.22, 0.30, SRC_CABIN);
+          setHDR(sx + 4, sy - 4, 'v', 0.32 + ar * 0.20, 0.46 + ag * 0.20, 0.58 + ab * 0.20, 0.28, SRC_CABIN);
+        }
+
+        // Wooden Fjord Dock (x=63..74, y=85..86) + Mooring Rope + Moored Rowboat
+        const dockProg = ease(clamp((t - 0.12) / 0.32, 0, 1));
+        if (dockProg > 0) {
+          const minDockX = Math.round(74 - 11 * dockProg);
+          for (let x = minDockX; x <= 74; x++) {
+            setHDR(x, 85, '=', 0.42, 0.27, 0.17, 0.24, SRC_CABIN);
+            setHDR(x, 86, '-', 0.27, 0.18, 0.11, 0.16, SRC_CABIN);
+            if (x === 63 || x === 68 || x === 73) {
+              setHDR(x, 87, '|', 0.22, 0.14, 0.08, 0.14, SRC_CABIN);
+              setHDR(x, 88, '|', 0.17, 0.11, 0.07, 0.12, SRC_CABIN);
+            }
+          }
+          if (dockProg > 0.85) {
+            setHDR(63, 84, '|', 0.26, 0.18, 0.14, 0.18, SRC_CABIN);
+            setHDR(63, 83, '|', 0.26, 0.18, 0.14, 0.18, SRC_CABIN);
+          }
+        }
+
+        // Moored Wooden Rowboat + Mooring Rope
+        if (dockProg > 0.6) {
+          const bob = Math.round(Math.sin(T * 1.8) * 0.45);
+          const by = 88 + bob;
+          setHDR(52, by, '\\', 0.58, 0.44, 0.33, 0.32, SRC_CABIN);
+          for (let rx = 53; rx <= 58; rx++) setHDR(rx, by, '_', 0.64, 0.49, 0.36, 0.34, SRC_CABIN);
+          setHDR(59, by, '/', 0.70 + glowProg * 0.20, 0.52 + glowProg * 0.12, 0.35, 0.38, SRC_CABIN);
+          setHDR(56, by - 1, '|', 0.46, 0.33, 0.24, 0.24, SRC_CABIN);
+          setHDR(60, 88, '-', 0.48, 0.37, 0.28, 0.22, SRC_CABIN);
+          setHDR(61, 88, '~', 0.46, 0.35, 0.26, 0.22, SRC_CABIN);
+          setHDR(62, 87, '-', 0.48, 0.37, 0.28, 0.22, SRC_CABIN);
+          for (let rx = 52; rx <= 59; rx++) {
+            addHDR(rx, by + 1, '~', 0.16, 0.28, 0.44, 0.34, SRC_LAKE);
+          }
+        }
+
+        // Nordic Timber Chalet (cx = 86, walls x = 76..96, y = 76..85)
+        const buildProg = ease(clamp((t - 0.16) / 0.44, 0, 1));
+        if (buildProg <= 0) return;
+
+        const cx = 86;
+        const maxRows = Math.round(19 * buildProg);
+
+        for (let y = 85; y >= 76; y--) {
+          if (85 - y > maxRows) continue;
+          for (let x = 76; x <= 96; x++) {
+            if (y === 85) {
+              setHDR(x, y, '#', x % 2 === 0 ? 0.31 : 0.24, x % 2 === 0 ? 0.35 : 0.28, x % 2 === 0 ? 0.41 : 0.34, 0.20, SRC_CABIN);
+            } else {
+              const isEdge = x === 76 || x === 96;
+              const underEave = y === 76;
+              const ch = isEdge ? '|' : (y % 2 === 0 ? '=' : '#');
+              let r = isEdge ? 0.21 : (x + y) % 3 === 0 ? 0.48 : 0.36;
+              let g = isEdge ? 0.11 : (x + y) % 3 === 0 ? 0.28 : 0.20;
+              let b = isEdge ? 0.06 : (x + y) % 3 === 0 ? 0.16 : 0.11;
+              if (underEave) { r = 0.18; g = 0.09; b = 0.05; }
+              setHDR(x, y, ch, r, g, b, 0.24, SRC_CABIN);
+            }
+          }
+        }
+
+        // Snow-Blanketed Overhanging A-Roof (y = 67..75)
+        for (let ry = 0; ry <= 8; ry++) {
+          const y = 75 - ry;
+          if (85 - y > maxRows) continue;
+          const halfSpan = 11 - Math.round(ry * 1.25);
+          for (let x = cx - halfSpan + 1; x <= cx + halfSpan - 1; x++) {
+            setHDR(x, y, '=', 0.30, 0.16, 0.09, 0.22, SRC_CABIN);
+          }
+          for (let s = 0; s <= 1; s++) {
+            const lx = cx - halfSpan - s;
+            const rx = cx + halfSpan + s;
+            if (ry === 8) {
+              setHDR(cx, y, '^', 0.96, 0.98, 1.00, 0.88, SRC_CABIN);
+              setHDR(cx - 1, y, '/', 0.84, 0.93, 0.98, 0.80, SRC_CABIN);
+              setHDR(cx + 1, y, '\\', 0.84, 0.93, 0.98, 0.80, SRC_CABIN);
+            } else {
+              const lCol = s === 0 ? [0.93, 0.97, 1.00] : [0.63, 0.80, 0.91];
+              const rCol = s === 0 ? [0.82, 0.92, 0.98] : [0.49, 0.69, 0.84];
+              setHDR(lx, y, '/', lCol[0], lCol[1], lCol[2], s === 0 ? 0.82 : 0.60, SRC_CABIN);
+              setHDR(rx, y, '\\', rCol[0], rCol[1], rCol[2], s === 0 ? 0.74 : 0.54, SRC_CABIN);
+            }
+          }
+        }
+
+        // Stone Chimney (x = 92..93, y = 64..70)
+        if (buildProg > 0.72) {
+          for (let y = 64; y <= 70; y++) {
+            setHDR(92, y, '#', 0.41, 0.47, 0.55, 0.30, SRC_CABIN);
+            setHDR(93, y, '|', 0.29, 0.34, 0.41, 0.24, SRC_CABIN);
+          }
+        }
+
+        // Razor-Sharp Mullioned Hearth Windows, Pier Lantern, Campfire & Twin Reflections
+        if (glowProg > 0) {
+          const flicker = 0.88 + 0.12 * Math.sin(T * 4.3) * Math.cos(T * 2.9);
+          const wr = 1.25;
+          const wg = 0.94 + 0.08 * flicker;
+          const wb = 0.48 + 0.24 * flicker;
+
+          for (let wy = 79; wy <= 82; wy++) {
+            for (let wx = 79; wx <= 83; wx++) {
+              if (wx === 81 || wy === 80) setHDR(wx, wy, '+', 0.44, 0.24, 0.09, 0.42, SRC_CABIN);
+              else setHDR(wx, wy, '#', wr, wg, wb, 0.96, SRC_CABIN);
+            }
+          }
+          for (let wy = 79; wy <= 80; wy++) {
+            for (let wx = 89; wx <= 91; wx++) {
+              if (wx === 90) setHDR(wx, wy, '+', 0.44, 0.24, 0.09, 0.42, SRC_CABIN);
+              else setHDR(wx, wy, '#', wr, wg, wb, 0.96, SRC_CABIN);
+            }
+          }
+          setHDR(86, 71, '^', wr, wg, wb, 0.96, SRC_CABIN);
+          setHDR(85, 72, '#', wr, wg, wb, 0.96, SRC_CABIN);
+          setHDR(86, 72, '+', 0.46, 0.25, 0.10, 0.44, SRC_CABIN);
+          setHDR(87, 72, '#', wr, wg, wb, 0.96, SRC_CABIN);
+
+          for (let dy = 81; dy <= 85; dy++) {
+            setHDR(88, dy, '|', 0.55, 0.32, 0.15, 0.36, SRC_CABIN);
+            setHDR(89, dy, dy === 82 ? '=' : '#', 0.72, 0.44, 0.18, 0.54, SRC_CABIN);
+            setHDR(90, dy, '|', 0.55, 0.32, 0.15, 0.36, SRC_CABIN);
+          }
+
+          for (let y = 78; y <= 84; y++) {
+            for (let x = 77; x <= 94; x++) {
+              const d = Math.min(Math.hypot(x - 81, y - 80.5), Math.hypot(x - 90, y - 79.5));
+              if (d > 2.2 && d < 5.2) {
+                const k = Math.pow(1 - (d - 2.2) / 3.0, 1.6) * glowProg;
+                addHDR(x, y, null, 0.75 * k, 0.42 * k, 0.10 * k, 0.32 + k * 0.40, SRC_CABIN);
+              }
+            }
+          }
+
+          // Glowing Pier Lantern at dock tip (63, 82)
+          setHDR(63, 82, '*', 1.30, 1.08, 0.62, 0.98, SRC_CABIN);
+          addHDR(62, 82, ':', 0.85, 0.54, 0.18, 0.68, SRC_CABIN);
+          addHDR(64, 82, ':', 0.85, 0.54, 0.18, 0.68, SRC_CABIN);
+          addHDR(63, 81, ':', 0.85, 0.54, 0.18, 0.65, SRC_CABIN);
+          for (let px = 63; px <= 71; px++) {
+            const k = clamp(1 - (px - 63) / 8, 0, 1) * glowProg;
+            addHDR(px, 85, null, 0.72 * k, 0.42 * k, 0.10 * k, 0.32 + k * 0.42, SRC_CABIN);
+          }
+
+          // Crackling Lakeside Campfire (x=75..77, y=86..88) + 18 Rising Embers
+          setHDR(75, 88, '=', 0.32, 0.18, 0.08, 0.25, SRC_CABIN);
+          setHDR(76, 88, '#', 0.44, 0.22, 0.08, 0.30, SRC_CABIN);
+          setHDR(77, 88, '=', 0.32, 0.18, 0.08, 0.25, SRC_CABIN);
+          const fWave = Math.sin(T * 8.4);
+          setHDR(75, 87, '~', 1.20 * glowProg, 0.52 * glowProg, 0.10 * glowProg, 0.86, SRC_CABIN);
+          setHDR(76, 87, '^', 1.45 * glowProg, 0.88 * glowProg, 0.24 * glowProg, 1.05, SRC_CABIN);
+          setHDR(77, 87, '~', 1.20 * glowProg, 0.52 * glowProg, 0.10 * glowProg, 0.86, SRC_CABIN);
+          setHDR(76 + Math.round(fWave * 0.5), 86, '*', 1.35 * glowProg, 0.72 * glowProg, 0.16 * glowProg, 0.96, SRC_CABIN);
+
+          const eCount = Math.round(EMBERS.length * glowProg);
+          embersShown = eCount;
+          for (let i = 0; i < eCount; i++) {
+            const em = EMBERS[i];
+            const life = (T * em.speed + em.phase) % 1.0;
+            const ex = Math.round(76 + Math.sin(T * 2.6 + em.phase) * em.sway + life * 2.2 + fgShift);
+            const ey = Math.round(86 - life * 14);
+            if (ey < 55 || ey >= ROWS) continue;
+            const fade = (1 - life) * glowProg;
+            const ch = em.bright && life < 0.4 ? '*' : life < 0.7 ? '\'' : '.';
+            addHDR(ex, ey, ch, 1.25 * fade, 0.56 * fade, 0.10 * fade, 0.50 + fade * 0.42, SRC_CABIN);
+          }
+
+          // Twin Golden Lake Reflections (open fjord water x < 74)
+          const refMaxY = Math.round(87 + 19 * glowProg);
+          for (let y = 87; y < refMaxY; y++) {
+            const dy = y - 87;
+            const sway = Math.round(Math.sin(y * 1.05 + T * 2.9) * 1.1);
+
+            const pSpan = dy < 5 ? 2 : 1;
+            for (let dx = -pSpan; dx <= pSpan; dx++) {
+              const rx = 63 + dx + sway;
+              const n = hash(rx, y + Math.floor(T * 3));
+              if (Math.abs(dx) === pSpan && n > 0.56) continue;
+              const fade = clamp(1 - dy / 18, 0.2, 1);
+              const ch = n > 0.45 ? '~' : '-';
+              addHDR(rx, y, ch, 0.82 * fade, 0.50 * fade, 0.11 * fade, 0.40 + fade * 0.34, SRC_CABIN);
+            }
+
+            if (y >= 88) {
+              const cSpan = dy < 6 ? 3 : dy < 12 ? 2 : 1;
+              for (let dx = -cSpan; dx <= cSpan; dx++) {
+                const rx = 71 + dx + sway;
+                if (rx > 74 || rx < 67) continue;
+                const n = hash(rx + 17, y + Math.floor(T * 3));
+                if (Math.abs(dx) === cSpan && n > 0.56) continue;
+                const fade = clamp(1 - dy / 20, 0.18, 1);
+                const ch = n > 0.45 ? '~' : '-';
+                addHDR(rx, y, ch, 0.76 * fade, 0.46 * fade, 0.09 * fade, 0.38 + fade * 0.32, SRC_CABIN);
+              }
+            }
+          }
+        }
+
+        // Curling chimney smoke
+        if (t > 0.68) {
+          const smokeProg = clamp((t - 0.68) / 0.32, 0, 1);
+          const puffCount = Math.round(14 * smokeProg);
+          for (let s = 1; s <= puffCount; s++) {
+            const drift = Math.sin(s * 0.55 - T * 1.85) * (0.55 + s * 0.15) + s * 0.25;
+            const sx = Math.round(93 + drift);
+            const sy = 64 - s;
+            if (sy < 2) continue;
+            const phase = (s - T * 2.2) % 3;
+            const ch = s < 3 ? '(' : Math.abs(phase) < 1 ? '~' : s > 10 ? '.' : ')';
+            const u = s / 14;
+            const r = (0.72 - u * 0.43) * 0.45;
+            const g = (0.71 - u * 0.33) * 0.45;
+            const b = (0.68 - u * 0.18) * 0.45;
+            addHDR(sx, sy, ch, r, g, b, 0.30, SRC_CABIN);
+          }
+        }
+
+        // 3D-Parallax Drifting Arctic Snowfall
+        if (t > 0.72) {
+          const snowVis = clamp((t - 0.72) / 0.28, 0, 1);
+          const flakeCount = Math.round(SNOWFLAKES.length * snowVis);
+          for (let i = 0; i < flakeCount; i++) {
+            const f = SNOWFLAKES[i];
+            const fx = Math.floor((f.x0 + T * f.vx + Math.sin(T * 1.1 + f.phase) * 1.6 + (f.near ? fgShift : 0) + COLS) % COLS);
+            const fy = Math.floor((f.y0 + T * f.vy) % ROWS);
+            const idx = fy * COLS + fx;
+            if (bufSrc[idx] === SRC_MOON || bufLum[idx] > 0.88) continue;
+            setHDR(fx, fy, f.near ? '*' : '.', f.near ? 0.92 : 0.66, f.near ? 0.96 : 0.80, 1.00, f.near ? 0.54 : 0.36, SRC_CABIN);
+          }
+        }
+      }
+
+      // 7 Orchestrated Steps + Live Code Panel Snippets
+      const STEPS = [
+        {
+          name: 'sky',
+          start: 1.2,
+          end: 4.0,
+          startLine: 36,
+          fn: sky,
+          code:
+`function sky(t) {
+  // linear HDR polar twilight + FBM wind + Milky Way stardust
+  for (let y = 0; y < Math.floor(ease(t) * HORIZON); y++) {
+    const v = y / HORIZON;
+    for (let x = 0; x < COLS; x++) {
+      const wind = fbm(nx * 5.5 - T * 0.04, ny * 8.0);
+      setHDR(x, y, GLYPHS[wind * 6 | 0], 0.03 + v * 0.08, 0.07 + v * 0.17, 0.16 + v * 0.25);
+      if (dMW < 0.20) addHDR(x, y, ':', dust * 0.10, dust * 0.14, dust * 0.27);
+    }
+  }
+}`
+        },
+        {
+          name: 'stars',
+          start: 4.0,
+          end: 6.8,
+          startLine: 58,
+          fn: stars,
+          code:
+`function stars(t) {
+  // 140 twinkling stars + sculpted crescent moon & earthshine
+  for (const s of STARS.slice(0, Math.floor(ease(t) * 140))) {
+    setHDR(s.x, s.y, s.hero ? '*' : '.', 1.35, 1.32, 1.18, s.hero ? 1.05 : 0.6);
+  }
+  for (let dy = -11; dy <= 11; dy++) for (let dx = -11; dx <= 11; dx++) {
+    const d1 = Math.hypot(dx, dy), d2 = Math.hypot(dx - 2.8, dy + 0.9);
+    if (d1 <= 6.2 && d2 > 5.5) setHDR(18 + dx, 14 + dy, '(', 1.25, 1.20, 1.05, 1.04);
+    else if (d1 <= 6.2) setHDR(18 + dx, 14 + dy, '.', 0.05, 0.10, 0.20, 0.14);
+  }
+}`
+        },
+        {
+          name: 'aurora',
+          start: 6.8,
+          end: 11.2,
+          startLine: 86,
+          fn: aurora,
+          code:
+`function aurora(t) {
+  // filmic HDR pleated silk curtains — zero highlight blowouts
+  for (let x = startX; x < endX; x++) {
+    const ray = 0.22 + 0.78 * Math.pow(0.5 + 0.5 * Math.sin(x * 0.48 + fold), 2.15);
+    const energy = onset(u) * Math.exp(-u * 1.55) * ray * turb * endFade * 1.85;
+    const [r, g, b] = samplePalette(PALETTE, u + c.uShift);
+    addHDR(x, edgeY - dy, u < 0.14 ? '!' : '|', r * gain, g * gain, b * gain);
+  }
+}`
+        },
+        {
+          name: 'mountains',
+          start: 11.2,
+          end: 14.2,
+          startLine: 114,
+          fn: mountains,
+          code:
+`function mountains(t) {
+  // asymmetric Lofoten massifs + twin distant spires + valley mist
+  for (let x = 0; x < COLS; x++) {
+    drawStaggeredGlacialSpires(x, ridgeDistant(x));
+    const lit = clamp(0.5 - fSlope * 0.34 + microSlope * 2.6, 0, 1);
+    drawFacetedMassif(x, ridgeFar(x), lit, rid, PALETTE);
+  }
+  drawDistantHamletLights([[35, 70], [39, 71], [43, 70]], T);
+}`
+        },
+        {
+          name: 'lake',
+          start: 14.2,
+          end: 17.0,
+          startLine: 140,
+          fn: lake,
+          code:
+`function lake(t) {
+  // linear HDR fjord mirror + Fresnel sheen + drifting ice floes
+  for (let y = HORIZON; y < maxY; y++) {
+    const srcY = Math.round(HORIZON - (y - HORIZON) * 1.92);
+    for (let x = 0; x < COLS; x++) {
+      const ripple = Math.sin(y * freq + T * 2.5 + x * 0.11);
+      reflectHDRAndFresnelSheen(x, y, srcY, ripple);
+    }
+  }
+  drawGlacialIceFloes([[40, 78, 5], [29, 83, 4]], T);
+}`
+        },
+        {
+          name: 'pines',
+          start: 17.0,
+          end: 19.8,
+          startLine: 168,
+          fn: pines,
+          code:
+`function pines(t) {
+  // 38 multi-depth spruces with aurora frost & firelight rim
+  for (const p of PINES.slice(0, Math.floor(ease(t) * PINES.length))) {
+    for (let dy = 0; dy <= p.h; dy++) {
+      const hw = Math.round((dy / p.h) * p.w * (0.68 + 0.32 * Math.sin(dy * 2.15)));
+      for (let dx = -hw; dx <= hw; dx++) {
+        setHDR(p.x + dx, p.baseY - p.h + dy, dx < 0 ? '/' : '\\\\', r, g, b);
+      }
+    }
+  }
+}`
+        },
+        {
+          name: 'cabin',
+          start: 19.8,
+          end: 23.0,
+          startLine: 196,
+          fn: cabin,
+          code:
+`function cabin(t) {
+  // reindeer stag, chalet, dock, rowboat, crackling campfire & embers
+  drawReindeerStagOnBluff(25, 95, PALETTE);
+  drawSnowBanksAndLitFootpath(75, 89, 86, glowProg);
+  drawFjordDockLanternAndRowboat(52, 74, 85, T);
+  drawCampfireAndRisingEmbers(76, 87, EMBERS, T);
+  drawChaletAndTwinLakeReflections(86, 76, 85, T);
+}`
+        }
+      ];
+
+      // Opt-In Procedural Web Audio Nordic Ambient Soundscape
+      let audioCtx = null;
+      let masterGain = null;
+      let filterNode = null;
+      let audioOn = false;
+
+      function initAudio() {
+        if (audioCtx) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0;
+        masterGain.connect(audioCtx.destination);
+
+        filterNode = audioCtx.createBiquadFilter();
+        filterNode.type = 'lowpass';
+        filterNode.frequency.value = 440;
+        filterNode.Q.value = 0.9;
+        filterNode.connect(masterGain);
+
+        // Warm D-Lydian / F#m9 Nordic pad
+        const freqs = [146.83, 220.0, 277.18, 369.99];
+        freqs.forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+          osc.frequency.value = f;
+          osc.detune.value = (idx - 1.5) * 4.5;
+          g.gain.value = idx === 0 ? 0.14 : 0.065;
+          osc.connect(g);
+          g.connect(filterNode);
+          osc.start();
+        });
+
+        // Gentle arctic wind whisper
+        const bufLen = audioCtx.sampleRate * 2;
+        const noiseBuf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuf;
+        src.loop = true;
+        const windFilter = audioCtx.createBiquadFilter();
+        windFilter.type = 'bandpass';
+        windFilter.frequency.value = 420;
+        windFilter.Q.value = 1.4;
+        const windGain = audioCtx.createGain();
+        windGain.gain.value = 0.025;
+        src.connect(windFilter);
+        windFilter.connect(windGain);
+        windGain.connect(masterGain);
+        src.start();
+      }
+
+      function toggleAudio() {
+        initAudio();
+        if (!audioCtx) return;
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        audioOn = !audioOn;
+        const now = audioCtx.currentTime;
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setValueAtTime(masterGain.gain.value, now);
+        masterGain.gain.linearRampToValueAtTime(audioOn ? 0.35 : 0.0, now + 0.35);
+        audioBtn.textContent = audioOn ? 'Audio: On' : 'Audio: Off';
+        audioBtn.classList.toggle('active', audioOn);
+      }
+
+      function playMeteorChime() {
+        if (!audioOn || !audioCtx) return;
+        const notes = [587.33, 659.25, 739.99, 880.0, 1174.66];
+        const freq = notes[Math.floor(Math.random() * notes.length)];
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.08, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + 1.4);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 1.45);
+      }
+
+      // Build clickable step pips
+      const pipEls = [];
+      STEPS.forEach((step, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pip';
+        btn.title = `Step ${idx + 1}/7: ${step.name}()`;
+        btn.setAttribute('aria-label', `Jump to step ${idx + 1}: ${step.name}`);
+        btn.addEventListener('click', () => {
+          T = paused ? step.end : step.start + 0.01;
+          renderFrame();
+        });
+        pipsEl.appendChild(btn);
+        pipEls.push(btn);
+      });
+
+      // Simple JS syntax highlighter
+      const KW_RE = /^(function|const|let|var|for|if|else|return|of|continue)\b/;
+      function escapeHtml(s) {
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function highlightLine(text) {
+        let out = '';
+        let i = 0;
+        while (i < text.length) {
+          if (text[i] === '/' && text[i + 1] === '/') {
+            out += `<span class="tok-cm">${escapeHtml(text.slice(i))}</span>`;
+            break;
+          }
+          if (text[i] === '\'' || text[i] === '"') {
+            const q = text[i];
+            let j = i + 1;
+            while (j < text.length && text[j] !== q) {
+              if (text[j] === '\\') j++;
+              j++;
+            }
+            j = Math.min(text.length, j + 1);
+            out += `<span class="tok-str">${escapeHtml(text.slice(i, j))}</span>`;
+            i = j;
+            continue;
+          }
+          const rest = text.slice(i);
+          const kwMatch = rest.match(KW_RE);
+          if (kwMatch && (i === 0 || !/[A-Za-z0-9_$]/.test(text[i - 1]))) {
+            out += `<span class="tok-kw">${kwMatch[0]}</span>`;
+            i += kwMatch[0].length;
+            continue;
+          }
+          const numMatch = rest.match(/^\d+(?:\.\d+)?/);
+          if (numMatch && (i === 0 || !/[A-Za-z0-9_$]/.test(text[i - 1]))) {
+            out += `<span class="tok-num">${numMatch[0]}</span>`;
+            i += numMatch[0].length;
+            continue;
+          }
+          const fnMatch = rest.match(/^([A-Za-z_]\w*)(?=\s*\()/);
+          if (fnMatch && (i === 0 || !/[A-Za-z0-9_$]/.test(text[i - 1]))) {
+            out += `<span class="tok-fn">${fnMatch[1]}</span>`;
+            i += fnMatch[1].length;
+            continue;
+          }
+          out += escapeHtml(text[i]);
+          i++;
+        }
+        return out;
+      }
+
+      // Render bottom code panel
+      let lastCodeSig = '';
+      function updateCodePanel(stepIdx, charCount) {
+        const step = STEPS[Math.max(0, stepIdx)];
+        const sig = `${stepIdx}:${charCount}`;
+        if (sig === lastCodeSig) return;
+        lastCodeSig = sig;
+
+        const visible = stepIdx < 0 ? '' : step.code.slice(0, charCount);
+        const lines = visible.split('\n');
+        const isTyping = stepIdx >= 0 && charCount < step.code.length;
+
+        let html = '';
+        for (let i = 0; i < lines.length; i++) {
+          const ln = String(step.startLine + i).padStart(3, '0');
+          const activeRow = isTyping && i === lines.length - 1;
+          const cursor = activeRow ? '<span class="code-cursor"></span>' : '';
+          html += `<div class="code-line${activeRow ? ' typing-line' : ''}"><span class="ln">${ln}</span><span class="src">${highlightLine(lines[i])}${cursor}</span></div>`;
+        }
+        codePanelEl.innerHTML = html;
+      }
+
+      // Header & status dot update
+      let lastTelemetrySig = '';
+      function updateHeader(T, activeStepIdx) {
+        const cmdChars = Math.min(CMD_STR.length, Math.floor((T / 0.85) * CMD_STR.length));
+        const cmdSlice = CMD_STR.slice(0, cmdChars);
+        if (cmdTextEl.textContent !== cmdSlice) cmdTextEl.textContent = cmdSlice;
+        cmdCursorEl.style.display = cmdChars < CMD_STR.length ? 'inline-block' : 'none';
+
+        timerEl.textContent = `t ${T.toFixed(2).padStart(5, '0')}s`;
+        progressHairlineEl.style.width = `${clamp(T / TOTAL_REVEAL, 0, 1) * 100}%`;
+
+        if (paused) {
+          statusDotEl.className = 'status-dot paused';
+        } else if (T >= TOTAL_REVEAL) {
+          statusDotEl.className = 'status-dot done';
+        } else {
+          statusDotEl.className = 'status-dot';
+        }
+
+        if (T >= TOTAL_REVEAL) {
+          const capChars = Math.min(CAPTION_STR.length, Math.floor(((T - TOTAL_REVEAL) / 1.4) * CAPTION_STR.length));
+          const sig = `done:${capChars}`;
+          if (sig !== lastTelemetrySig) {
+            lastTelemetrySig = sig;
+            telemetryEl.className = 'telemetry done';
+            telemetryEl.textContent = CAPTION_STR.slice(0, capChars);
+          }
+        } else {
+          const sTxt = String(starsShown).padStart(3, '0');
+          const eTxt = String(embersShown).padStart(2, '0');
+          const stTxt = String(strokeCount).padStart(5, '0');
+          const sig = `live:${sTxt}:${curtainsShown}:${eTxt}:${stTxt}`;
+          if (sig !== lastTelemetrySig) {
+            lastTelemetrySig = sig;
+            telemetryEl.className = 'telemetry';
+            telemetryEl.innerHTML =
+              `<span>stars <span class="val">${sTxt}/140</span></span>` +
+              `<span>curtains <span class="val">${curtainsShown}/4</span></span>` +
+              `<span>embers <span class="val">${eTxt}</span></span>` +
+              `<span>strokes <span class="val">${stTxt}</span></span>`;
+          }
+        }
+
+        if (activeStepIdx < 0) {
+          stepLabelEl.innerHTML = `step 0/7 <span class="fn">init()</span>`;
+        } else {
+          const s = STEPS[activeStepIdx];
+          stepLabelEl.innerHTML = `step ${activeStepIdx + 1}/7 <span class="fn">${s.name}()</span>`;
+        }
+
+        for (let i = 0; i < STEPS.length; i++) {
+          const pip = pipEls[i];
+          if (T >= STEPS[i].end) {
+            pip.className = 'pip done';
+          } else if (i === activeStepIdx) {
+            pip.className = 'pip active';
+          } else {
+            pip.className = 'pip';
+          }
+        }
+      }
+
+      function applyPaletteTheme() {
+        const pal = PALETTES[paletteIdx];
+        paletteBtn.textContent = pal.name;
+        document.documentElement.style.setProperty('--glow-a', pal.glowA);
+        document.documentElement.style.setProperty('--glow-b', pal.glowB);
+        progressHairlineEl.style.background = pal.hairline;
+      }
+
+      // Animation loop state
+      let T = 0;
+      let paused = false;
+      let lastTime = performance.now();
+
+      function renderFrame() {
+        bufCh.fill('');
+        hdrR.fill(0);
+        hdrG.fill(0);
+        hdrB.fill(0);
+        bufLum.fill(0);
+        bufSrc.fill(SRC_NONE);
+        strokeCount = 0;
+        starsShown = 0;
+        curtainsShown = 0;
+        embersShown = 0;
+
+        let activeStepIdx = -1;
+        for (let i = 0; i < 3; i++) {
+          const step = STEPS[i];
+          if (T >= step.start) {
+            activeStepIdx = i;
+            step.fn(clamp((T - step.start) / (step.end - step.start), 0, 1), T);
+          }
+        }
+
+        for (let i = 0; i < activeMeteors.length; i++) {
+          const m = activeMeteors[i];
+          const p = m.age / m.dur;
+          drawMeteor(m.x0 + m.vx * m.age, m.y0 + m.vy * m.age, 10, Math.sin(p * Math.PI));
+        }
+
+        for (let i = 3; i < STEPS.length; i++) {
+          const step = STEPS[i];
+          if (T >= step.start) {
+            activeStepIdx = i;
+            step.fn(clamp((T - step.start) / (step.end - step.start), 0, 1), T);
+          }
+        }
+
+        // 1. Build 3-tier HDR bloom pyramid from tone-mapped radiance
+        b1Ctx.clearRect(0, 0, bloom1.width, bloom1.height);
+        let bCol = '';
+        for (let y = 0; y < ROWS; y++) {
+          const by = (y + 0.5) * CH * B1_SY - 1.0;
+          const rowOff = y * COLS;
+          for (let x = 0; x < COLS; x++) {
+            const idx = rowOff + x;
+            const lum = bufLum[idx];
+            if (lum < 0.52 || !bufCh[idx]) continue;
+            const col = hdrColorStr(hdrR[idx], hdrG[idx], hdrB[idx]);
+            if (col !== bCol) {
+              b1Ctx.fillStyle = col;
+              bCol = col;
+            }
+            b1Ctx.globalAlpha = clamp(Math.pow((lum - 0.48) * 1.15, 1.5), 0, 0.95);
+            b1Ctx.fillRect((x + 0.5) * CW * B1_SX - 1.0, by, 2.0, 2.0);
+          }
+        }
+        b1Ctx.globalAlpha = 1;
+
+        b2Ctx.clearRect(0, 0, bloom2.width, bloom2.height);
+        b2Ctx.drawImage(bloom1, 0, 0, bloom2.width, bloom2.height);
+        b3Ctx.clearRect(0, 0, bloom3.width, bloom3.height);
+        b3Ctx.drawImage(bloom2, 0, 0, bloom3.width, bloom3.height);
+
+        // 2. Base fill + calibrated crystal-clear under-glow
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#040813';
+        ctx.fillRect(0, 0, SW, SH);
+
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.30;
+        ctx.drawImage(bloom3, 0, 0, SW, SH);
+        ctx.globalAlpha = 0.22;
+        ctx.drawImage(bloom2, 0, 0, SW, SH);
+        ctx.globalAlpha = 0.16;
+        ctx.drawImage(bloom1, 0, 0, SW, SH);
+
+        // 3. Jewel-sharp filmic tone-mapped ASCII characters
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        let curCol = '';
+        for (let y = 0; y < ROWS; y++) {
+          const cy = y * CH + CH * 0.5;
+          const rowOff = y * COLS;
+          for (let x = 0; x < COLS; x++) {
+            const idx = rowOff + x;
+            const ch = bufCh[idx];
+            if (!ch) continue;
+            const col = hdrColorStr(hdrR[idx], hdrG[idx], hdrB[idx]);
+            if (col !== curCol) {
+              ctx.fillStyle = col;
+              curCol = col;
+            }
+            ctx.fillText(ch, x * CW + CW * 0.5, cy);
+          }
+        }
+
+        // 4. Delicate top optical bloom veil + subtle corner vignette
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.09;
+        ctx.drawImage(bloom1, 0, 0, SW, SH);
+
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        const vig = ctx.createRadialGradient(SW * 0.5, SH * 0.48, SW * 0.34, SW * 0.5, SH * 0.5, SW * 0.72);
+        vig.addColorStop(0, 'rgba(3, 6, 14, 0)');
+        vig.addColorStop(1, 'rgba(3, 6, 14, 0.32)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, SW, SH);
+
+        // 5. Update code panel & header
+        if (activeStepIdx < 0) {
+          updateCodePanel(-1, 0);
+        } else {
+          const st = STEPS[activeStepIdx];
+          const typeProgress = clamp((T - st.start) / ((st.end - st.start) * 0.8), 0, 1);
+          updateCodePanel(activeStepIdx, Math.floor(typeProgress * st.code.length));
+        }
+        updateHeader(T, activeStepIdx);
+      }
+
+      function tick(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        mousePower += ((mouseHover ? 1 : 0) - mousePower) * 0.12;
+        parX += (((mouseHover ? (mouseX - 0.5) * 2.0 : 0)) - parX) * 0.10;
+
+        if (audioOn && filterNode && audioCtx) {
+          const cutoff = 320 + 340 * (0.5 + 0.5 * Math.sin(T * 0.45));
+          filterNode.frequency.setTargetAtTime(cutoff, audioCtx.currentTime, 0.1);
+        }
+
+        if (!paused) {
+          T += dt;
+          for (let i = activeMeteors.length - 1; i >= 0; i--) {
+            activeMeteors[i].age += dt;
+            if (activeMeteors[i].age >= activeMeteors[i].dur) activeMeteors.splice(i, 1);
+          }
+          for (let i = clickSurges.length - 1; i >= 0; i--) {
+            clickSurges[i].age += dt;
+            if (clickSurges[i].age >= 1.6) clickSurges.splice(i, 1);
+          }
+          renderFrame();
+        }
+        requestAnimationFrame(tick);
+      }
+
+      function togglePause() {
+        paused = !paused;
+        playPauseBtn.textContent = paused ? 'Play' : 'Pause';
+        if (!paused) lastTime = performance.now();
+        updateHeader(T, STEPS.findIndex((s) => T >= s.start && T < s.end));
+      }
+
+      function replay() {
+        T = 0;
+        paused = false;
+        activeMeteors.length = 0;
+        clickSurges.length = 0;
+        playPauseBtn.textContent = 'Pause';
+        lastTime = performance.now();
+        lastCodeSig = '';
+        lastTelemetrySig = '';
+        renderFrame();
+      }
+
+      function cyclePalette() {
+        paletteIdx = (paletteIdx + 1) % PALETTES.length;
+        applyPaletteTheme();
+        renderFrame();
+      }
+
+      function toggleCinema() {
+        const on = document.body.classList.toggle('cinema');
+        cinemaBtn.classList.toggle('active', on);
+      }
+
+      function savePng() {
+        const link = document.createElement('a');
+        link.download = `aurora-borealis-${PALETTES[paletteIdx].name.toLowerCase().replace(/\s+/g, '-')}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      }
+
+      canvas.addEventListener('pointermove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        mouseX = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+        mouseY = clamp((e.clientY - rect.top) / rect.height, 0, 1);
+        mouseHover = true;
+      });
+      canvas.addEventListener('pointerleave', () => {
+        mouseHover = false;
+      });
+      canvas.addEventListener('click', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const nx = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+        const ny = clamp((e.clientY - rect.top) / rect.height, 0, 1);
+        if (activeMeteors.length >= 6) activeMeteors.shift();
+        activeMeteors.push({ x0: nx * COLS, y0: ny * ROWS, vx: 38, vy: 15.5, age: 0, dur: 0.85 });
+        if (clickSurges.length >= 4) clickSurges.shift();
+        clickSurges.push({ nx, ny, age: 0 });
+        playMeteorChime();
+        renderFrame();
+      });
+
+      playPauseBtn.addEventListener('click', togglePause);
+      replayBtn.addEventListener('click', replay);
+      paletteBtn.addEventListener('click', cyclePalette);
+      audioBtn.addEventListener('click', toggleAudio);
+      cinemaBtn.addEventListener('click', toggleCinema);
+      saveBtn.addEventListener('click', savePng);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePause();
+        } else if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          replay();
+        } else if (e.key === 'p' || e.key === 'P') {
+          e.preventDefault();
+          cyclePalette();
+        } else if (e.key === 'm' || e.key === 'M') {
+          e.preventDefault();
+          toggleAudio();
+        } else if (e.key === 'f' || e.key === 'F') {
+          e.preventDefault();
+          toggleCinema();
+        } else if (e.key === 'Escape' && document.body.classList.contains('cinema')) {
+          toggleCinema();
+        } else if (e.key === 's' || e.key === 'S') {
+          e.preventDefault();
+          savePng();
+        } else if (e.key >= '1' && e.key <= '7') {
+          const step = STEPS[Number(e.key) - 1];
+          T = paused ? step.end : step.start + 0.01;
+          renderFrame();
+        }
+      });
+
+      applyPaletteTheme();
+      renderFrame();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
